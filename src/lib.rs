@@ -372,6 +372,8 @@ mod kx;
 mod misc;
 pub mod quic;
 pub mod sign;
+#[cfg(feature = "std")]
+pub mod ticketer;
 mod verify;
 #[cfg(test)]
 mod limit_tests {
