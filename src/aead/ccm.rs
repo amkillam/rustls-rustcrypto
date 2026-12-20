@@ -4,10 +4,10 @@ use alloc::boxed::Box;
 use super::{DecryptBufferAdapter, EncryptBufferAdapter};
 
 use aead::AeadInOut;
-use aes::{Aes128, Aes256};
+use aes::Aes128;
 use ccm::{
-    consts::{U12, U16, U8},
     Ccm,
+    consts::{U8, U12, U16},
 };
 use crypto_common::{KeyInit, KeySizeUser};
 use paste::paste;
@@ -27,12 +27,14 @@ use {
 
 /// AES-128-CCM with 16-byte tag and 12-byte nonce (RFC 5116 / RFC 6655).
 pub type Aes128Ccm = Ccm<Aes128, U16, U12>;
+#[cfg(feature = "tls12")]
 /// AES-256-CCM with 16-byte tag and 12-byte nonce.
-pub type Aes256Ccm = Ccm<Aes256, U16, U12>;
+pub type Aes256Ccm = Ccm<aes::Aes256, U16, U12>;
 /// AES-128-CCM with 8-byte tag and 12-byte nonce (CCM-8).
 pub type Aes128Ccm8 = Ccm<Aes128, U8, U12>;
+#[cfg(feature = "tls12")]
 /// AES-256-CCM with 8-byte tag and 12-byte nonce (CCM-8).
-pub type Aes256Ccm8 = Ccm<Aes256, U8, U12>;
+pub type Aes256Ccm8 = Ccm<aes::Aes256, U8, U12>;
 
 #[cfg(feature = "tls12")]
 const TLS12_CCM_EXPLICIT_NONCE_LEN: usize = 8;

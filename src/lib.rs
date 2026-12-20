@@ -84,6 +84,8 @@ impl KeyProvider for Provider {
 /// `u64::MAX`.
 const AES_GCM_CONFIDENTIALITY_LIMIT: u64 = 1 << 24;
 
+const AES_CCM_CONFIDENTIALITY_LIMIT: u64 = 1 << 23;
+
 #[cfg(feature = "tls12")]
 const TLS12_ECDSA_SCHEMES: [SignatureScheme; 4] = [
     SignatureScheme::ECDSA_NISTP256_SHA256,
@@ -150,7 +152,7 @@ pub const TLS_ECDHE_ECDSA_WITH_AES_128_CCM: SupportedCipherSuite =
         common: CipherSuiteCommon {
             suite: CipherSuite::TLS_ECDHE_ECDSA_WITH_AES_128_CCM,
             hash_provider: hash::SHA256,
-            confidentiality_limit: u64::MAX,
+            confidentiality_limit: AES_CCM_CONFIDENTIALITY_LIMIT,
         },
         kx: rustls::crypto::KeyExchangeAlgorithm::ECDHE,
         sign: &TLS12_ECDSA_SCHEMES,
@@ -164,7 +166,7 @@ pub const TLS_ECDHE_ECDSA_WITH_AES_256_CCM: SupportedCipherSuite =
         common: CipherSuiteCommon {
             suite: CipherSuite::TLS_ECDHE_ECDSA_WITH_AES_256_CCM,
             hash_provider: hash::SHA256,
-            confidentiality_limit: u64::MAX,
+            confidentiality_limit: AES_CCM_CONFIDENTIALITY_LIMIT,
         },
         kx: rustls::crypto::KeyExchangeAlgorithm::ECDHE,
         sign: &TLS12_ECDSA_SCHEMES,
@@ -178,7 +180,7 @@ pub const TLS_ECDHE_ECDSA_WITH_AES_128_CCM_8: SupportedCipherSuite =
         common: CipherSuiteCommon {
             suite: CipherSuite::TLS_ECDHE_ECDSA_WITH_AES_128_CCM_8,
             hash_provider: hash::SHA256,
-            confidentiality_limit: u64::MAX,
+            confidentiality_limit: AES_CCM_CONFIDENTIALITY_LIMIT,
         },
         kx: rustls::crypto::KeyExchangeAlgorithm::ECDHE,
         sign: &TLS12_ECDSA_SCHEMES,
@@ -192,7 +194,7 @@ pub const TLS_ECDHE_ECDSA_WITH_AES_256_CCM_8: SupportedCipherSuite =
         common: CipherSuiteCommon {
             suite: CipherSuite::TLS_ECDHE_ECDSA_WITH_AES_256_CCM_8,
             hash_provider: hash::SHA256,
-            confidentiality_limit: u64::MAX,
+            confidentiality_limit: AES_CCM_CONFIDENTIALITY_LIMIT,
         },
         kx: rustls::crypto::KeyExchangeAlgorithm::ECDHE,
         sign: &TLS12_ECDSA_SCHEMES,
@@ -270,9 +272,6 @@ const TLS12_SUITES: &[SupportedCipherSuite] = misc::const_concat_slices!(
 #[cfg(not(feature = "tls12"))]
 const TLS12_SUITES: &[SupportedCipherSuite] = &[];
 
-// Named statics so `&Tls13CipherSuite` is truly `'static` on MSRV when
-// `quic: Some(...)` is set (avoids E0716 on rustc 1.85).
-
 static TLS13_AES_128_GCM_SHA256_INTERNAL: &Tls13CipherSuite = &Tls13CipherSuite {
     common: CipherSuiteCommon {
         suite: CipherSuite::TLS13_AES_128_GCM_SHA256,
@@ -306,11 +305,11 @@ pub const TLS13_AES_128_CCM_SHA256: SupportedCipherSuite =
         common: CipherSuiteCommon {
             suite: CipherSuite::TLS13_AES_128_CCM_SHA256,
             hash_provider: hash::SHA256,
-            confidentiality_limit: u64::MAX,
+            confidentiality_limit: AES_CCM_CONFIDENTIALITY_LIMIT,
         },
         hkdf_provider: &rustls::crypto::tls13::HkdfUsingHmac(hmac::SHA256),
         aead_alg: &aead::ccm::Tls13Aes128Ccm,
-        quic: None,
+        quic: Some(quic::AES_128_CCM),
     });
 
 pub const TLS13_AES_128_CCM_8_SHA256: SupportedCipherSuite =
@@ -318,7 +317,7 @@ pub const TLS13_AES_128_CCM_8_SHA256: SupportedCipherSuite =
         common: CipherSuiteCommon {
             suite: CipherSuite::TLS13_AES_128_CCM_8_SHA256,
             hash_provider: hash::SHA256,
-            confidentiality_limit: u64::MAX,
+            confidentiality_limit: AES_CCM_CONFIDENTIALITY_LIMIT,
         },
         hkdf_provider: &rustls::crypto::tls13::HkdfUsingHmac(hmac::SHA256),
         aead_alg: &aead::ccm::Tls13Aes128Ccm8,

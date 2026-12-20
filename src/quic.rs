@@ -1,8 +1,8 @@
 //! QUIC packet and header protection (RFC 9001).
 //!
 //! Provides AEAD packet protection and header protection for the TLS 1.3
-//! cipher suites that QUIC uses on master: AES-128-GCM, AES-256-GCM, and
-//! ChaCha20-Poly1305.
+//! cipher suites that QUIC uses on master: AES-128-GCM, AES-256-GCM,
+//! AES-128-CCM, and ChaCha20-Poly1305.
 
 #![allow(clippy::duplicate_mod)]
 
@@ -18,6 +18,8 @@ use chacha20::{
 use crypto_common::typenum::Unsigned;
 use rustls::crypto::cipher::{AeadKey, Iv, Nonce};
 use rustls::{Error, quic};
+
+use crate::aead::ccm::Aes128Ccm;
 
 /// Sample length shared by all header-protection algorithms in RFC 9001.
 const SAMPLE_LEN: usize = 16;
@@ -365,6 +367,7 @@ where
 enum PacketKey {
     Aes128Gcm(PacketCipher<aes_gcm::Aes128Gcm>),
     Aes256Gcm(PacketCipher<aes_gcm::Aes256Gcm>),
+    Aes128Ccm(PacketCipher<Aes128Ccm>),
     ChaCha20Poly1305(PacketCipher<chacha20poly1305::ChaCha20Poly1305>),
 }
 
@@ -378,6 +381,7 @@ impl PacketOps for PacketKey {
         match self {
             Self::Aes128Gcm(c) => c.seal(packet_number, header, payload),
             Self::Aes256Gcm(c) => c.seal(packet_number, header, payload),
+            Self::Aes128Ccm(c) => c.seal(packet_number, header, payload),
             Self::ChaCha20Poly1305(c) => c.seal(packet_number, header, payload),
         }
     }
@@ -392,6 +396,7 @@ impl PacketOps for PacketKey {
         match self {
             Self::Aes128Gcm(c) => c.seal_for_path(path_id, packet_number, header, payload),
             Self::Aes256Gcm(c) => c.seal_for_path(path_id, packet_number, header, payload),
+            Self::Aes128Ccm(c) => c.seal_for_path(path_id, packet_number, header, payload),
             Self::ChaCha20Poly1305(c) => c.seal_for_path(path_id, packet_number, header, payload),
         }
     }
@@ -405,6 +410,7 @@ impl PacketOps for PacketKey {
         match self {
             Self::Aes128Gcm(c) => c.open(packet_number, header, payload),
             Self::Aes256Gcm(c) => c.open(packet_number, header, payload),
+            Self::Aes128Ccm(c) => c.open(packet_number, header, payload),
             Self::ChaCha20Poly1305(c) => c.open(packet_number, header, payload),
         }
     }
@@ -419,6 +425,7 @@ impl PacketOps for PacketKey {
         match self {
             Self::Aes128Gcm(c) => c.open_for_path(path_id, packet_number, header, payload),
             Self::Aes256Gcm(c) => c.open_for_path(path_id, packet_number, header, payload),
+            Self::Aes128Ccm(c) => c.open_for_path(path_id, packet_number, header, payload),
             Self::ChaCha20Poly1305(c) => c.open_for_path(path_id, packet_number, header, payload),
         }
     }
@@ -427,6 +434,7 @@ impl PacketOps for PacketKey {
         match self {
             Self::Aes128Gcm(c) => c.tag_len(),
             Self::Aes256Gcm(c) => c.tag_len(),
+            Self::Aes128Ccm(c) => c.tag_len(),
             Self::ChaCha20Poly1305(c) => c.tag_len(),
         }
     }
@@ -435,6 +443,7 @@ impl PacketOps for PacketKey {
         match self {
             Self::Aes128Gcm(c) => c.confidentiality_limit(),
             Self::Aes256Gcm(c) => c.confidentiality_limit(),
+            Self::Aes128Ccm(c) => c.confidentiality_limit(),
             Self::ChaCha20Poly1305(c) => c.confidentiality_limit(),
         }
     }
@@ -443,6 +452,7 @@ impl PacketOps for PacketKey {
         match self {
             Self::Aes128Gcm(c) => c.integrity_limit(),
             Self::Aes256Gcm(c) => c.integrity_limit(),
+            Self::Aes128Ccm(c) => c.integrity_limit(),
             Self::ChaCha20Poly1305(c) => c.integrity_limit(),
         }
     }
@@ -510,6 +520,7 @@ impl quic::PacketKey for PacketKey {
 enum AlgorithmKind {
     Aes128Gcm,
     Aes256Gcm,
+    Aes128Ccm,
     ChaCha20Poly1305,
 }
 
@@ -532,6 +543,11 @@ static AES_256_GCM_BUILDER: KeyBuilder = KeyBuilder {
     confidentiality_limit: 1 << 23,
     integrity_limit: 1 << 52,
 };
+static AES_128_CCM_BUILDER: KeyBuilder = KeyBuilder {
+    kind: AlgorithmKind::Aes128Ccm,
+    confidentiality_limit: 2_965_820,
+    integrity_limit: 2_965_820,
+};
 static CHACHA20_POLY1305_BUILDER: KeyBuilder = KeyBuilder {
     kind: AlgorithmKind::ChaCha20Poly1305,
     confidentiality_limit: u64::MAX,
@@ -546,6 +562,12 @@ pub static AES_128_GCM: &dyn quic::Algorithm = &AES_128_GCM_BUILDER;
 /// AES-256-GCM packet protection with AES-256-ECB header protection.
 pub static AES_256_GCM: &dyn quic::Algorithm = &AES_256_GCM_BUILDER;
 
+/// AES-128-CCM packet protection with AES-128-ECB header protection.
+///
+/// Limits follow the tighter RFC 9001 §6.6 recommendation for
+/// `AEAD_AES_128_CCM` (2^21.5 packets).
+pub static AES_128_CCM: &dyn quic::Algorithm = &AES_128_CCM_BUILDER;
+
 /// ChaCha20-Poly1305 packet protection with ChaCha20 header protection.
 pub static CHACHA20_POLY1305: &dyn quic::Algorithm = &CHACHA20_POLY1305_BUILDER;
 
@@ -559,6 +581,9 @@ impl quic::Algorithm for KeyBuilder {
             }
             AlgorithmKind::Aes256Gcm => {
                 PacketKey::Aes256Gcm(PacketCipher::new(key, iv, conf, integrity))
+            }
+            AlgorithmKind::Aes128Ccm => {
+                PacketKey::Aes128Ccm(PacketCipher::new(key, iv, conf, integrity))
             }
             AlgorithmKind::ChaCha20Poly1305 => {
                 PacketKey::ChaCha20Poly1305(PacketCipher::new(key, iv, conf, integrity))
@@ -575,6 +600,9 @@ impl quic::Algorithm for KeyBuilder {
             AlgorithmKind::Aes256Gcm => {
                 HeaderProtectionKey::new_aes256(key).expect("AES-256 HP key")
             }
+            AlgorithmKind::Aes128Ccm => {
+                HeaderProtectionKey::new_aes128(key).expect("AES-128 HP key")
+            }
             AlgorithmKind::ChaCha20Poly1305 => {
                 HeaderProtectionKey::new_chacha20(key).expect("ChaCha20 HP key")
             }
@@ -586,6 +614,7 @@ impl quic::Algorithm for KeyBuilder {
         match self.kind {
             AlgorithmKind::Aes128Gcm => aes_gcm::Aes128Gcm::key_size(),
             AlgorithmKind::Aes256Gcm => aes_gcm::Aes256Gcm::key_size(),
+            AlgorithmKind::Aes128Ccm => Aes128Ccm::key_size(),
             AlgorithmKind::ChaCha20Poly1305 => chacha20poly1305::ChaCha20Poly1305::key_size(),
         }
     }
@@ -657,6 +686,11 @@ mod tests {
     }
 
     #[test]
+    fn aes128_ccm_initial_packet_roundtrip() {
+        packet_roundtrip(crate::TLS13_AES_128_CCM_SHA256);
+    }
+
+    #[test]
     fn chacha20_initial_packet_roundtrip() {
         packet_roundtrip(crate::TLS13_CHACHA20_POLY1305_SHA256);
     }
@@ -675,6 +709,25 @@ mod tests {
         hpk.encrypt_in_place(&sample, &mut first, &mut pn)
             .expect("hp encrypt");
         assert_ne!((first, pn), (first_orig, pn_orig));
+        hpk.decrypt_in_place(&sample, &mut first, &mut pn)
+            .expect("hp decrypt");
+        assert_eq!(first, first_orig);
+        assert_eq!(pn, pn_orig);
+    }
+
+    #[test]
+    fn header_protection_roundtrip_aes128_ccm() {
+        let suite = tls13_suite(crate::TLS13_AES_128_CCM_SHA256);
+        let quic_alg = suite.quic.unwrap();
+        let keys = Keys::initial(Version::V1, suite, quic_alg, b"conn-id!", Side::Client);
+        let hpk = &keys.local.header;
+        let sample = [0xef_u8; 16];
+        let mut first = 0x40; // short header
+        let mut pn = [0x55, 0x66, 0x77, 0x88];
+        let first_orig = first;
+        let pn_orig = pn;
+        hpk.encrypt_in_place(&sample, &mut first, &mut pn)
+            .expect("hp encrypt");
         hpk.decrypt_in_place(&sample, &mut first, &mut pn)
             .expect("hp decrypt");
         assert_eq!(first, first_orig);
@@ -704,6 +757,22 @@ mod tests {
     fn aead_key_lens() {
         assert_eq!(AES_128_GCM.aead_key_len(), 16);
         assert_eq!(AES_256_GCM.aead_key_len(), 32);
+        assert_eq!(AES_128_CCM.aead_key_len(), 16);
         assert_eq!(CHACHA20_POLY1305.aead_key_len(), 32);
+    }
+
+    #[test]
+    fn aes128_ccm_confidentiality_limit() {
+        let suite = tls13_suite(crate::TLS13_AES_128_CCM_SHA256);
+        let quic_alg = suite.quic.unwrap();
+        let keys = Keys::initial(
+            Version::V1,
+            suite,
+            quic_alg,
+            b"\x00\x01\x02\x03\x04\x05\x06\x07",
+            Side::Client,
+        );
+        assert_eq!(keys.local.packet.confidentiality_limit(), 2_965_820);
+        assert_eq!(keys.local.packet.integrity_limit(), 2_965_820);
     }
 }
